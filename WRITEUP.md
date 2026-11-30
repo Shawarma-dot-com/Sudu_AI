@@ -44,9 +44,10 @@ temporary: restarting the CLI starts a new conversation.
 - **Optional OpenAI integration:** The API key is requested privately by the
   CLI and is not stored in the repository. Without a key, the app still
   retrieves findings and clearly labels the result as retrieval-only; it does
-  not pretend that an LLM generated a summary. This keeps the demo usable
-  without API access, but contextual follow-up rewriting and AI synthesis
-  require a working OpenAI account.
+  not pretend that an LLM generated a summary. A simple previous-topic
+  heuristic helps with obvious follow-ups such as "what are its symptoms";
+  more nuanced query rewriting and AI synthesis require a working OpenAI
+  account.
 - **In-memory checkpointing:** `MemorySaver` keeps the first version simple and
   avoids a database setup. The trade-off is that conversation state is lost
   when the process exits.

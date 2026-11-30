@@ -158,6 +158,39 @@ def test_missing_openai_key_returns_an_explicit_partial_result(monkeypatch):
     assert "Web result about A test topic" in result["answer"]
 
 
+def test_followup_without_openai_reuses_previous_topic_for_pronouns(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    searched_topics = []
+
+    def recording_search(topic: str) -> ToolResult:
+        searched_topics.append(topic)
+        return fake_wikipedia_search(topic)
+
+    graph, _ = build_research_graph(
+        recording_search,
+        fake_document_search,
+    )
+    config = {"configurable": {"thread_id": "offline-follow-up"}}
+
+    graph.invoke(
+        {"messages": [HumanMessage(content="baseball")]},
+        config=config,
+    )
+    graph.invoke(
+        {"messages": [HumanMessage(content="skin cancer")]},
+        config=config,
+    )
+    follow_up = graph.invoke(
+        {"messages": [HumanMessage(content="what are the symptoms for it?")]},
+        config=config,
+    )
+
+    expected_query = "skin cancer what are the symptoms for it?"
+    assert follow_up["search_query"] == expected_query
+    assert searched_topics[-1] == expected_query
+    assert "used the previous topic as basic follow-up context" in follow_up["answer"]
+
+
 def test_openai_error_includes_api_response_message():
     error = OpenAIError("Error code: 400")
     setattr(error, "status_code", 400)

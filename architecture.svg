@@ -32,7 +32,7 @@
   <text class="node-title" x="175" y="280">Planner</text>
   <text class="body" x="175" y="307">Reads latest user message</text>
   <text class="body" x="175" y="330">Creates a short research plan</text>
-  <text class="small" x="175" y="351">LLM may rewrite follow-up query</text>
+  <text class="small" x="175" y="351">LLM rewrite; heuristic when offline</text>
 
   <rect class="node" x="455" y="205" width="325" height="235"/>
   <text class="node-title" x="480" y="239">Researcher</text>

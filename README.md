@@ -31,8 +31,10 @@ The default model is `gpt-4o-mini`. To use another compatible OpenAI model, set
 `OPENAI_MODEL` before running the app.
 
 Without an API key the app can still gather research and show its findings, but
-it won't generate an AI summary. Conversation history is kept in memory for the
-current run and is cleared when the CLI exits.
+it won't generate an AI summary. It uses a simple previous-topic heuristic for
+follow-ups with references such as "it"; more nuanced follow-up rewriting
+requires the LLM. Conversation history is kept in memory for the current run
+and is cleared when the CLI exits.
 
 ## Tests
 

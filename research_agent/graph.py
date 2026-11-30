@@ -1,6 +1,7 @@
 """LangGraph workflow for the research assistant."""
 
 import os
+import re
 from collections.abc import Callable
 from typing import Literal
 
@@ -18,6 +19,12 @@ from .tools import (
     ToolResult,
     search_local_documents,
     search_wikipedia,
+)
+
+_FOLLOW_UP_REFERENCE = re.compile(
+    r"\b(?:it|its|they|them|their|this|that|these|those)\b"
+    r"|\b(?:what|how)\s+about\b",
+    re.IGNORECASE,
 )
 
 
@@ -77,10 +84,18 @@ def planner_node(
     )
     if has_previous_question:
         if chat_model is None:
-            errors.append(
-                "Follow-up search used the latest question as written because "
-                "OPENAI_API_KEY is not set."
-            )
+            previous_topic = (state.get("topic") or "").strip()
+            if previous_topic and _FOLLOW_UP_REFERENCE.search(topic):
+                search_query = f"{previous_topic} {topic}"
+                errors.append(
+                    "OpenAI is unavailable; used the previous topic as basic "
+                    "follow-up context."
+                )
+            else:
+                errors.append(
+                    "Follow-up search used the latest question as written "
+                    "because OPENAI_API_KEY is not set."
+                )
         else:
             context: list[BaseMessage] = [
                 SystemMessage(

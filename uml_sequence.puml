@@ -32,7 +32,9 @@ loop Each user turn in this CLI run
     alt Follow-up question and OpenAI configured
         Planner -> OpenAI: Rewrite question using recent messages
         OpenAI --> Planner: Standalone search query
-    else First question or no OpenAI model
+    else Follow-up without OpenAI
+        Planner -> Planner: Add previous topic for obvious references
+    else First question or standalone query
         Planner -> Planner: Use the latest question as written
     end
 
