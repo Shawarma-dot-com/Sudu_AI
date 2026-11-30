@@ -21,6 +21,25 @@ from .tools import (
 )
 
 
+def _format_openai_error(error: OpenAIError) -> str:
+    """Include the API's actual explanation when it provides one."""
+    detail = getattr(error, "message", None)
+    if not isinstance(detail, str) or not detail.strip():
+        body = getattr(error, "body", None)
+        if isinstance(body, dict):
+            api_error = body.get("error", body)
+            if isinstance(api_error, dict):
+                detail = api_error.get("message")
+            elif isinstance(api_error, str):
+                detail = api_error
+
+    status_code = getattr(error, "status_code", None)
+    if isinstance(detail, str) and detail.strip():
+        prefix = f"HTTP {status_code}: " if status_code else ""
+        return f"{prefix}{detail.strip()}"
+    return str(error)
+
+
 def planner_node(
     state: ResearchState,
     chat_model: BaseChatModel | None = None,
@@ -88,7 +107,8 @@ def planner_node(
                     )
             except OpenAIError as error:
                 errors.append(
-                    f"Could not contextualize the follow-up search: {error}"
+                    "Could not contextualize the follow-up search: "
+                    f"{_format_openai_error(error)}"
                 )
 
     return {
@@ -156,8 +176,8 @@ def responder_node(
     status: Literal["completed", "partial"] = "completed"
     if not isinstance(chat_model, BaseChatModel):
         answer = (
-            "I gathered the research material, but couldn't create an AI summary. "
-            "Set OPENAI_API_KEY to enable answer synthesis.\n\n"
+            "Demo mode: I gathered research material, but no AI summary was "
+            "generated. Add an OpenAI API key to enable answer synthesis.\n\n"
             "Findings collected:\n"
             + (
                 "\n".join(f"- {note}" for note in notes)
@@ -165,7 +185,7 @@ def responder_node(
                 else "- No findings returned."
             )
         )
-        errors.append("Answer synthesis unavailable: OPENAI_API_KEY is not set.")
+        errors.append("AI synthesis is off because OPENAI_API_KEY is not set.")
         status = "partial"
     else:
         messages = state.get("messages", [])
@@ -200,10 +220,11 @@ def responder_node(
         try:
             model_response = chat_model.invoke(model_messages)
         except OpenAIError as error:
-            errors.append(f"Could not synthesize the research findings: {error}")
+            detail = _format_openai_error(error)
+            errors.append(f"Could not synthesize the research findings: {detail}")
             answer = (
                 "I gathered the research material, but couldn't create an AI "
-                f"summary: {error}\n\nFindings collected:\n{evidence}"
+                f"summary: {detail}\n\nFindings collected:\n{evidence}"
             )
             status = "partial"
         else:

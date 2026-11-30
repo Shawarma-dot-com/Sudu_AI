@@ -1,7 +1,8 @@
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from openai import OpenAIError
 
-from research_agent.graph import build_research_graph
+from research_agent.graph import _format_openai_error, build_research_graph
 from research_agent.tools import ResearchToolError, ToolResult
 
 
@@ -150,3 +151,17 @@ def test_missing_openai_key_returns_an_explicit_partial_result(monkeypatch):
     assert result["status"] == "partial"
     assert "OPENAI_API_KEY" in result["answer"]
     assert "Web result about A test topic" in result["answer"]
+
+
+def test_openai_error_includes_api_response_message():
+    error = OpenAIError("Error code: 400")
+    setattr(error, "status_code", 400)
+    setattr(
+        error,
+        "body",
+        {"error": {"message": "The requested model is not available."}},
+    )
+
+    assert _format_openai_error(error) == (
+        "HTTP 400: The requested model is not available."
+    )

@@ -1,0 +1,71 @@
+@startuml
+title Research Assistant - UML Sequence Diagram
+autonumber
+
+actor User
+participant CLI
+participant "LangGraph Runtime" as Graph
+participant Planner
+participant Researcher
+participant "Wikipedia Search" as Wiki
+participant "Local Markdown Search" as LocalDocs
+participant Responder
+participant "OpenAI Chat Model\n(optional)" as OpenAI
+database "MemorySaver\n(in-memory)" as Checkpoint
+
+User -> CLI: Start the application
+CLI -> User: Ask whether to use an OpenAI API key
+alt User enters a key
+    User -> CLI: Enter key at hidden prompt
+    CLI -> CLI: Keep key in process environment
+else User declines or has no key
+    CLI -> User: Continue in retrieval-only demo mode
+end
+
+loop Each user turn in this CLI run
+    User -> CLI: Enter a research question
+    CLI -> Graph: invoke(HumanMessage, thread_id)
+    Graph -> Checkpoint: Load prior state for this thread
+    Checkpoint --> Graph: Previous messages and graph state
+    Graph -> Planner: Run with current state
+
+    alt Follow-up question and OpenAI configured
+        Planner -> OpenAI: Rewrite question using recent messages
+        OpenAI --> Planner: Standalone search query
+    else First question or no OpenAI model
+        Planner -> Planner: Use the latest question as written
+    end
+
+    alt Topic is empty
+        Planner --> Graph: Failed status and validation error
+        Graph -> Responder: Format error response
+    else Topic is valid
+        Planner --> Graph: Topic, search query, and plan
+        Graph -> Researcher: Gather findings
+        Researcher -> Wiki: Search Wikipedia
+        Wiki --> Researcher: Notes and source URLs
+        Researcher -> LocalDocs: Search local Markdown files
+        LocalDocs --> Researcher: Matching notes and file URLs
+        Researcher --> Graph: Findings, sources, and tool warnings
+        Graph -> Responder: Format and synthesize findings
+
+        alt OpenAI configured and request succeeds
+            Responder -> OpenAI: Synthesize answer from evidence
+            OpenAI --> Responder: Answer
+        else No key or OpenAI request fails
+            Responder -> Responder: Return findings as a partial result
+        end
+    end
+
+    Responder --> Graph: Answer and assistant message
+    Graph -> Checkpoint: Save updated thread state
+    Checkpoint --> Graph: Checkpoint saved
+    Graph --> CLI: Result
+    CLI --> User: Display answer, sources, and warnings
+end
+
+note over Checkpoint
+MemorySaver retains the thread only while this CLI process
+is running. Restarting the application clears the state.
+end note
+@enduml
