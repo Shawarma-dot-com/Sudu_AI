@@ -1,4 +1,5 @@
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from research_agent.graph import build_research_graph
 from research_agent.tools import ResearchToolError, ToolResult
@@ -21,8 +22,18 @@ def fake_document_search(_topic: str) -> ToolResult:
     return {"notes": [], "sources": []}
 
 
+def build_test_graph(responses: list[str]):
+    return build_research_graph(
+        fake_wikipedia_search,
+        fake_document_search,
+        FakeListChatModel(responses=responses),
+    )
+
+
 def test_valid_topic_runs_all_nodes():
-    graph, _ = build_research_graph(fake_wikipedia_search, fake_document_search)
+    graph, _ = build_test_graph(
+        ["A concise overview of retrieval-augmented generation [1]."]
+    )
     result = graph.invoke(
         {
             "messages": [
@@ -41,7 +52,7 @@ def test_valid_topic_runs_all_nodes():
 
 
 def test_missing_topic_routes_to_error_response():
-    graph, _ = build_research_graph(fake_wikipedia_search, fake_document_search)
+    graph, _ = build_test_graph([])
     result = graph.invoke(
         {"messages": [HumanMessage(content="")]},
         config={"configurable": {"thread_id": "missing-topic"}},
@@ -52,7 +63,13 @@ def test_missing_topic_routes_to_error_response():
 
 
 def test_thread_state_is_persistent():
-    graph, _ = build_research_graph(fake_wikipedia_search, fake_document_search)
+    graph, _ = build_test_graph(
+        [
+            "First topic summary.",
+            "Second topic risks",
+            "Second topic risks are described here [1].",
+        ]
+    )
     config = {"configurable": {"thread_id": "persisted-thread"}}
 
     first = graph.invoke(
@@ -68,6 +85,8 @@ def test_thread_state_is_persistent():
     assert "Second topic" in second["answer"]
     assert first["topic"] == "First topic"
     assert second["topic"] == "Second topic"
+    assert second["search_query"] == "Second topic risks"
+    assert second["research_notes"] == ["Web result about Second topic risks"]
     # Each turn should have a user message and a reply, in order.
     assert [type(message) for message in second["messages"]] == [
         HumanMessage,
@@ -87,6 +106,7 @@ def test_web_tool_failure_does_not_prevent_local_search():
     graph, _ = build_research_graph(
         failed_wikipedia_search,
         local_document_search,
+        FakeListChatModel(responses=["A local finding was retrieved."]),
     )
     result = graph.invoke(
         {"messages": [HumanMessage(content="Research methods")]},
@@ -96,7 +116,7 @@ def test_web_tool_failure_does_not_prevent_local_search():
     assert result["status"] == "completed"
     assert result["research_notes"] == ["A local finding"]
     assert result["errors"] == ["Wikipedia is unavailable"]
-    assert "Tool warnings" in result["answer"]
+    assert "Warnings" in result["answer"]
 
 
 def test_local_document_search_returns_a_relevant_source(tmp_path):
@@ -114,3 +134,19 @@ def test_local_document_search_returns_a_relevant_source(tmp_path):
     assert result["notes"]
     assert result["sources"][0]["title"] == "Research"
     assert result["sources"][0]["url"] == document.resolve().as_uri()
+
+
+def test_missing_openai_key_returns_an_explicit_partial_result(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    graph, _ = build_research_graph(
+        fake_wikipedia_search,
+        fake_document_search,
+    )
+    result = graph.invoke(
+        {"messages": [HumanMessage(content="A test topic")]},
+        config={"configurable": {"thread_id": "missing-openai-key"}},
+    )
+
+    assert result["status"] == "partial"
+    assert "OPENAI_API_KEY" in result["answer"]
+    assert "Web result about A test topic" in result["answer"]

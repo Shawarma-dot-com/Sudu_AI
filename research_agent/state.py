@@ -14,9 +14,10 @@ class ResearchState(TypedDict, total=False):
     # New turns get added to the old messages instead of replacing them.
     messages: Annotated[list[AnyMessage], add_messages]
     topic: str
+    search_query: str
     plan: list[str]
     research_notes: list[str]
     sources: list[ResearchSource]
     answer: str
-    status: Literal["planned", "researched", "completed", "failed"]
+    status: Literal["planned", "researched", "completed", "partial", "failed"]
     errors: list[str]
