@@ -2,6 +2,7 @@
 
 from typing import Annotated, Literal, TypedDict
 
+from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
 from .tools import ResearchSource
@@ -10,7 +11,8 @@ from .tools import ResearchSource
 class ResearchState(TypedDict, total=False):
     """Mutable state shared by every graph node."""
 
-    messages: Annotated[list, add_messages]
+    # New turns get added to the old messages instead of replacing them.
+    messages: Annotated[list[AnyMessage], add_messages]
     topic: str
     plan: list[str]
     research_notes: list[str]

@@ -66,6 +66,7 @@ def search_wikipedia(topic: str) -> ToolResult:
         if not isinstance(title, str) or not isinstance(snippet, str):
             continue
 
+        # Wikipedia adds HTML tags to snippets sometimes, clean those out first.
         clean_snippet = html.unescape(re.sub(r"<[^>]*>", "", snippet)).strip()
         if clean_snippet:
             notes.append(f"{title}: {clean_snippet}")
@@ -104,11 +105,13 @@ def search_local_documents(
         ]
         for paragraph in paragraphs:
             words = set(re.findall(r"\b[a-zA-Z0-9]{3,}\b", paragraph.lower()))
+            # Just count shared words for now, nothing fancy.
             score = len(query_terms & words)
             if score:
                 matches.append((score, paragraph, document_path.stem, document_path))
 
     matches.sort(key=lambda match: match[0], reverse=True)
+    # We only need a few useful snippets in the answer.
     notes = [
         f"{title}: {paragraph[:400]}"
         for _, paragraph, title, _ in matches[:3]
