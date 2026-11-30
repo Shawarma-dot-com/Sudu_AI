@@ -166,8 +166,14 @@ def responder_node(
         errors = state.get("errors", [])
         answer = "I couldn't start the research workflow."
         if errors:
-            answer += "\n\n" + "\n".join(f"- {error}" for error in errors)
-        return {"answer": answer, "messages": [AIMessage(content=answer)]}
+            answer += "\n\nWarnings:\n" + "\n".join(
+                f"- {error}" for error in errors
+            )
+        return {
+            "answer": answer,
+            "errors": errors,
+            "messages": [AIMessage(content=answer)],
+        }
 
     notes = state.get("research_notes", [])
     sources = state.get("sources", [])
@@ -224,7 +230,7 @@ def responder_node(
             errors.append(f"Could not synthesize the research findings: {detail}")
             answer = (
                 "I gathered the research material, but couldn't create an AI "
-                f"summary: {detail}\n\nFindings collected:\n{evidence}"
+                f"summary.\n\nFindings collected:\n{evidence}"
             )
             status = "partial"
         else:
@@ -254,6 +260,7 @@ def responder_node(
 
     return {
         "answer": answer,
+        "errors": errors,
         "status": status,
         "messages": [AIMessage(content=answer)],
     }

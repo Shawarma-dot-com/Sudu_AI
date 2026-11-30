@@ -1,3 +1,6 @@
+from unittest.mock import Mock
+
+from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from openai import OpenAIError
@@ -61,6 +64,7 @@ def test_missing_topic_routes_to_error_response():
 
     assert result["status"] == "failed"
     assert result["errors"] == ["A research topic is required."]
+    assert result["answer"].count("A research topic is required.") == 1
 
 
 def test_thread_state_is_persistent():
@@ -118,6 +122,7 @@ def test_web_tool_failure_does_not_prevent_local_search():
     assert result["research_notes"] == ["A local finding"]
     assert result["errors"] == ["Wikipedia is unavailable"]
     assert "Warnings" in result["answer"]
+    assert result["answer"].count("Wikipedia is unavailable") == 1
 
 
 def test_local_document_search_returns_a_relevant_source(tmp_path):
@@ -165,3 +170,33 @@ def test_openai_error_includes_api_response_message():
     assert _format_openai_error(error) == (
         "HTTP 400: The requested model is not available."
     )
+
+
+def test_openai_failure_is_shown_once_with_findings_preserved():
+    model = Mock(spec=BaseChatModel)
+    error = OpenAIError("Error code: 429")
+    setattr(error, "status_code", 429)
+    setattr(
+        error,
+        "body",
+        {"error": {"message": "No API credits remain."}},
+    )
+    model.invoke.side_effect = error
+
+    graph, _ = build_research_graph(
+        fake_wikipedia_search,
+        fake_document_search,
+        model,
+    )
+    result = graph.invoke(
+        {"messages": [HumanMessage(content="A test topic")]},
+        config={"configurable": {"thread_id": "openai-failure-once"}},
+    )
+
+    assert result["status"] == "partial"
+    assert result["answer"].count("No API credits remain.") == 1
+    assert "Web result about A test topic" in result["answer"]
+    assert result["errors"] == [
+        "Could not synthesize the research findings: "
+        "HTTP 429: No API credits remain."
+    ]

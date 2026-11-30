@@ -47,9 +47,6 @@ def main() -> None:
             config=config,
         )
         print("\n" + (result.get("answer") or ""))
-        if result.get("errors"):
-            print("Errors:")
-            print("\n".join(f"- {error}" for error in result["errors"]))
         print()
 
 
