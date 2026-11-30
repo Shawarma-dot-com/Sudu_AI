@@ -1,11 +1,19 @@
 """LangGraph workflow for the research assistant."""
 
+from collections.abc import Callable
 from typing import Literal
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from .state import ResearchState
+from .tools import (
+    ResearchSource,
+    ResearchToolError,
+    ToolResult,
+    search_local_documents,
+    search_wikipedia,
+)
 
 
 def planner_node(state: ResearchState) -> ResearchState:
@@ -29,20 +37,39 @@ def planner_node(state: ResearchState) -> ResearchState:
     }
 
 
-def researcher_node(state: ResearchState) -> ResearchState:
-    """Placeholder research stage used while the graph foundation is reviewed."""
+def researcher_node(
+    state: ResearchState,
+    wikipedia_search: Callable[[str], ToolResult] = search_wikipedia,
+    document_search: Callable[[str], ToolResult] = search_local_documents,
+) -> ResearchState:
+    """Gather findings from web search and the local knowledge base."""
     topic = (state.get("topic") or "").strip()
+    notes: list[str] = []
+    sources: list[ResearchSource] = []
+    errors: list[str] = []
+
+    for tool in (wikipedia_search, document_search):
+        try:
+            result = tool(topic)
+        except ResearchToolError as error:
+            errors.append(str(error))
+            continue
+        notes.extend(result["notes"])
+        sources.extend(result["sources"])
+
+    unique_sources = list(
+        {source["url"]: source for source in sources}.values()
+    )
     return {
-        "research_notes": [
-            f"Skeleton result: research gathering is not implemented yet for '{topic}'."
-        ],
-        "sources": [],
+        "research_notes": notes,
+        "sources": unique_sources,
+        "errors": errors,
         "status": "researched",
     }
 
 
 def responder_node(state: ResearchState) -> ResearchState:
-    """Placeholder response stage used while the graph foundation is reviewed."""
+    """Format findings, sources, and any tool warnings into a response."""
     if state.get("status") == "failed":
         errors = state.get("errors", [])
         answer = "I couldn't start the research workflow."
@@ -52,11 +79,23 @@ def responder_node(state: ResearchState) -> ResearchState:
 
     plan = state.get("plan", [])
     notes = state.get("research_notes", [])
-    answer = "Research workflow initialized.\n\n"
+    answer = "Research findings:\n"
     if plan:
-        answer += "Plan:\n" + "\n".join(f"- {item}" for item in plan)
+        answer += "\nPlan:\n" + "\n".join(f"- {item}" for item in plan)
     if notes:
-        answer += "\n\nNotes:\n" + "\n".join(f"- {item}" for item in notes)
+        answer += "\n\nFindings:\n" + "\n".join(
+            f"- {item}" for item in notes
+        )
+    sources = state.get("sources", [])
+    if sources:
+        answer += "\n\nSources:\n" + "\n".join(
+            f"- [{source['title']}]({source['url']})" for source in sources
+        )
+    errors = state.get("errors", [])
+    if errors:
+        answer += "\n\nTool warnings:\n" + "\n".join(
+            f"- {error}" for error in errors
+        )
 
     return {"answer": answer, "status": "completed"}
 
@@ -68,11 +107,18 @@ def route_after_planning(state: ResearchState) -> Literal["researcher", "respond
     return "researcher"
 
 
-def build_research_graph() -> tuple:
+def build_research_graph(
+    wikipedia_search: Callable[[str], ToolResult] = search_wikipedia,
+    document_search: Callable[[str], ToolResult] = search_local_documents,
+) -> tuple:
     """Build and compile the graph with an in-memory conversation checkpointer."""
     builder = StateGraph(ResearchState)
     builder.add_node("planner", planner_node)
-    builder.add_node("researcher", researcher_node)
+
+    def run_researcher(state: ResearchState) -> ResearchState:
+        return researcher_node(state, wikipedia_search, document_search)
+
+    builder.add_node("researcher", run_researcher)
     builder.add_node("responder", responder_node)
 
     builder.add_edge(START, "planner")

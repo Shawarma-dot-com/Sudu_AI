@@ -4,6 +4,8 @@ from typing import Annotated, Literal, TypedDict
 
 from langgraph.graph.message import add_messages
 
+from .tools import ResearchSource
+
 
 class ResearchState(TypedDict, total=False):
     """Mutable state shared by every graph node."""
@@ -12,7 +14,7 @@ class ResearchState(TypedDict, total=False):
     topic: str
     plan: list[str]
     research_notes: list[str]
-    sources: list[dict]
+    sources: list[ResearchSource]
     answer: str
     status: Literal["planned", "researched", "completed", "failed"]
     errors: list[str]
